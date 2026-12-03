@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SciTopus связи - canvas</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="youtube-collab-canvas.css?v=20260711-3d-toggle">
+    <script src="vendor/d3.v7.min.js"></script>
+  </head>
+  <body>
+    <main class="layout">
+      <aside class="panel controls">
+        <header>
+          <h1>SciTopus связи</h1>
+          <p id="status">Загрузка графа</p>
+          <p id="filter-summary" class="mode-summary"></p>
+        </header>
+
+        <label class="field">
+          <span>Поиск</span>
+          <span class="search-box">
+            <input id="search" type="text" placeholder="канал, video id, название">
+            <button id="search-clear" class="search-clear" type="button" title="Очистить поиск" aria-label="Очистить поиск">×</button>
+          </span>
+        </label>
+
+        <details id="external-options" class="external-box">
+          <summary>Внешние каналы</summary>
+          <label class="check">
+            <input id="include-external" type="checkbox">
+            <span>Показать внешние каналы</span>
+          </label>
+          <p id="external-mobile-note" class="mobile-only-note">Внешние каналы доступны только в версии для ПК.</p>
+          <p id="external-warning" class="warning"></p>
+        </details>
+
+        <label class="check">
+          <input id="include-isolates" type="checkbox">
+          <span>Показать каналы без связей</span>
+        </label>
+
+        <label class="check">
+          <input id="admin-only" type="checkbox">
+          <span>Только авторские группы</span>
+        </label>
+
+        <label class="check">
+          <input id="active-only" type="checkbox">
+          <span>Только активные за год</span>
+        </label>
+
+        <label class="check">
+          <input id="show-relation-points" type="checkbox" checked>
+          <span>Показывать число связей</span>
+        </label>
+
+        <label class="field">
+          <span>Минимум упоминаний</span>
+          <span class="range-field">
+            <input id="min-count-range" type="range" min="1" max="9999" value="2">
+            <input id="min-count" type="number" min="1" max="9999" value="2">
+          </span>
+        </label>
+
+        <details class="filter-box">
+          <summary>Категории</summary>
+          <div class="filter-actions">
+            <button id="categories-all" type="button">Все</button>
+            <button id="categories-none" type="button">Убрать все</button>
+          </div>
+          <div id="category-list"></div>
+        </details>
+
+        <select id="relation-kind" hidden>
+            <option value="all">Все</option>
+            <option value="collab">С контекстом коллаборации</option>
+            <option value="video">Ссылки на видео</option>
+            <option value="channel">Ссылки на канал</option>
+            <option value="handle">Упоминания @handle</option>
+            <option value="posts">Посты YouTube</option>
+        </select>
+        <details class="filter-box">
+          <summary>Тип связи</summary>
+          <div id="relation-kind-list" class="check-list">
+            <label class="category-item"><input type="checkbox" data-relation-kind="collab" checked><span>С контекстом коллаборации</span></label>
+            <label class="category-item"><input type="checkbox" data-relation-kind="video" checked><span>Ссылки на видео</span></label>
+            <label class="category-item"><input type="checkbox" data-relation-kind="channel" checked><span>Ссылки на канал</span></label>
+            <label class="category-item"><input type="checkbox" data-relation-kind="handle" checked><span>Упоминания @handle</span></label>
+            <label class="category-item"><input type="checkbox" data-relation-kind="posts"><span>Посты YouTube</span></label>
+          </div>
+        </details>
+
+        <div class="actions">
+          <button id="reflow" type="button">Переразложить</button>
+          <button id="reset" type="button">Сброс фильтров</button>
+        </div>
+
+        <section class="legend">
+          <div><i class="dot internal"></i> Канал из списка</div>
+          <div><i class="dot external"></i> Внешний канал</div>
+          <div><i class="dot relation"></i> Точка связи, число = видео</div>
+        </section>
+
+        <p class="data-note">Обновлено: 04.07.2026.</p>
+      </aside>
+
+      <section class="graph-wrap">
+        <div class="graph-tools">
+          <button id="view-mode-toggle" type="button" title="Переключить 2D/3D" aria-label="Переключить 2D/3D">3D</button>
+          <button id="fit-tight-overlay" type="button" title="Вписать" aria-label="Вписать">⤢</button>
+          <button id="zoom-in-overlay" type="button" title="Приблизить" aria-label="Приблизить">+</button>
+          <button id="zoom-out-overlay" type="button" title="Отдалить" aria-label="Отдалить">−</button>
+          <button id="fullscreen-overlay" type="button" title="На весь экран" aria-label="На весь экран">⛶</button>
+        </div>
+        <canvas id="graph-canvas"></canvas>
+        <div id="graph-3d" hidden></div>
+        <div id="tooltip" hidden></div>
+      </section>
+
+      <aside class="panel details">
+        <div id="details-header" class="details-header">
+          <a id="details-avatar-link" class="details-avatar-link" href="#" target="_blank" rel="noreferrer" hidden>
+            <img id="details-avatar" alt="">
+          </a>
+          <h2 id="details-title">Выберите узел или связь</h2>
+        </div>
+        <p id="details-desc">Карта показывает только каналы, между которыми найдены связи в описаниях или названиях видео. Точка между каналами — найденные видео с упоминаниями; зелёная линия — каналы одного проекта, такие связи не считаются коллаборациями. Упоминание не всегда означает коллаборацию: иногда это ссылка на источник, взаимная поддержка или рекомендация.</p>
+        <dl id="details-meta"></dl>
+        <section id="videos-section" hidden>
+          <div class="section-head">
+            <h3 id="videos-title">Связи</h3>
+            <span id="videos-count"></span>
+          </div>
+          <div id="relation-controls" class="relation-controls" hidden>
+            <div class="direction-toggle-group" aria-label="Фильтр направления связей">
+              <label class="toggle-pill">
+                <input id="relation-outgoing" type="checkbox" checked>
+                <span>Канал упоминает</span>
+              </label>
+              <label class="toggle-pill">
+                <input id="relation-incoming" type="checkbox" checked>
+                <span>Канал упоминается</span>
+              </label>
+            </div>
+          </div>
+          <ul id="video-list"></ul>
+        </section>
+      </aside>
+    </main>
+
+    <script src="youtube-collab-canvas.js?v=20260711-3d-toggle"></script>
+  </body>
+</html>
+
